@@ -54,7 +54,7 @@ class EventLoop implements Loop
 
     public function at(float $delay_s, callable $fire): Timer
     {
-        $timer = new ActionTimer((int) round($delay_s * 1e9), $fire(...));
+        $timer = new ActionTimer(PHP_INT_SIZE > 4 ? (int) round($delay_s * 1e9) : round($delay_s * 1e9), $fire(...));
         $this->registry->add('timer.'.spl_object_id($timer), $timer);
 
         return $timer;
@@ -62,7 +62,7 @@ class EventLoop implements Loop
 
     public function every(float $interval_s, callable $fire, string $name): Timer
     {
-        $interval_ns = (int) round($interval_s * 1e9);
+        $interval_ns = PHP_INT_SIZE > 4 ? (int) round($interval_s * 1e9) : round($interval_s * 1e9);
 
         /**
          * @var Timer

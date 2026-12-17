@@ -151,7 +151,7 @@ class ResourceRegistry
 
     }
 
-    public function soonestDue(): ?int
+    public function soonestDue(): int|float|null
     {
         $soonest = null;
 
@@ -199,7 +199,7 @@ class ResourceRegistry
         }
     }
 
-    public function fireDue(int $now): void
+    public function fireDue(int|float $now): void
     {
         foreach ($this->deadlines as $name => $deadline) {
             if ($deadline instanceof Timer && $deadline->cancelled()) {

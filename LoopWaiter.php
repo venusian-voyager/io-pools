@@ -34,7 +34,7 @@ class LoopWaiter implements Waiter
         return $this->backend->descriptor();
     }
 
-    public function wait(?int $deadline = null): array
+    public function wait(int|float|null $deadline = null): array
     {
         $this->sync();
 
@@ -89,14 +89,15 @@ class LoopWaiter implements Waiter
         $this->held = $wanted;
     }
 
-    private function timeout(?int $deadline): ?int
+    private function timeout(int|float|null $deadline): ?int
     {
         // Follow-on work can run now: the wait is only a glance.
         if ($this->registry->pending()) {
             return 0;
         }
 
-        $timeout = is_null($deadline) ? null : max(0, $deadline - hrtime(true));
+        // A wait is an int for the kernel. Where an int is 32 bits it is cut to what one holds, and the loop waits again.
+        $timeout = is_null($deadline) ? null : (int) min(max(0, $deadline - hrtime(true)), PHP_INT_MAX);
 
         // Something polled needs checking on, or only background wakes are held and none of them
         // is work that could end an open wait: the pace caps it.

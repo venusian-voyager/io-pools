@@ -14,6 +14,10 @@ use Voyager\IOPools\Waiter\Wakes\Writable;
  * ext-epoll binds the epoll calls only: signals reach the Waiter through its relay, and process
  * exit and file changes wait for signalfd, pidfd and inotify bindings.
  * The epoll fd lives as long as the process: ext-epoll doesn't bind close().
+ *
+ * It waits with epoll_pwait2, in nanoseconds. A kernel before 5.11 has no epoll_pwait2: given
+ * $milliseconds it waits with epoll_pwait instead, its timeout rounded up to whole milliseconds so
+ * no deadline is woken for early.
  */
 class EpollWaiterBackend extends WaiterBackendDriver
 {
@@ -30,7 +34,7 @@ class EpollWaiterBackend extends WaiterBackendDriver
      */
     private array $streams = [];
 
-    public function __construct()
+    public function __construct(private readonly bool $milliseconds = false)
     {
         $ep = epoll_create1(EPOLL_CLOEXEC);
 
@@ -89,7 +93,10 @@ class EpollWaiterBackend extends WaiterBackendDriver
         $fired = $this->buffered();
 
         // Something is already due: the kernel only gets a glance.
-        $events = epoll_pwait2($this->ep, self::MAX_EVENTS, $fired === [] ? $timeout_ns : 0, null);
+        $timeout_ns = $fired === [] ? $timeout_ns : 0;
+        $events = $this->milliseconds
+            ? epoll_pwait($this->ep, self::MAX_EVENTS, is_null($timeout_ns) ? -1 : (int) ceil($timeout_ns / 1_000_000), null)
+            : epoll_pwait2($this->ep, self::MAX_EVENTS, $timeout_ns, null);
 
         if ($events === false) {
             $errno = epoll_errno();
@@ -99,7 +106,7 @@ class EpollWaiterBackend extends WaiterBackendDriver
                 return $this->unique($fired);
             }
 
-            throw new IOPoolsException("epoll_pwait2() failed: errno {$errno}.");
+            throw new IOPoolsException(($this->milliseconds ? 'epoll_pwait()' : 'epoll_pwait2()')." failed: errno {$errno}.");
         }
 
         foreach ($events as ['events' => $mask, 'data' => $id]) {

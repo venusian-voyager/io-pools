@@ -22,7 +22,7 @@ class WaiterBackendManager extends Manager
     {
         if(extension_loaded('epoll'))
         {
-            return new EpollWaiterBackend();
+            return new EpollWaiterBackend((bool) config('io-pools.pool_waiters.drivers.epoll.milliseconds', false));
         }
 
         throw new IOPoolsException("ext-epoll not installed.");

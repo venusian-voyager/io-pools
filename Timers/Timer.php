@@ -8,23 +8,24 @@ use Voyager\Contracts\IOPools\LoopResources\Timer as TimerContract;
 
 abstract class Timer extends Deadline implements TimerContract
 {
-    protected ?int $due_at;
+    /** As hrtime(true): an int, or a float where an int is 32 bits. */
+    protected int|float|null $due_at;
     protected bool $cancelled = false;
 
     public function __construct(
-        int $delay_ns,
+        int|float $delay_ns,
         protected readonly Closure $action,
-        protected readonly ?int $interval_ns = null
+        protected readonly int|float|null $interval_ns = null
     ) {
         $this->due_at = hrtime(true) + $delay_ns;
     }
 
-    public function dueAt(): ?int
+    public function dueAt(): int|float|null
     {
         return $this->cancelled ? null : $this->due_at;
     }
 
-    public function interval(): ?int
+    public function interval(): int|float|null
     {
         return $this->interval_ns;
     }
@@ -49,7 +50,7 @@ abstract class Timer extends Deadline implements TimerContract
         // A callback that overran several beats skips them and stays on the grid.
         if (! is_null($this->due_at) && $this->due_at <= ($now = hrtime(true)))
         {
-            $this->due_at += (intdiv($now - $this->due_at, $this->interval_ns) + 1) * $this->interval_ns;
+            $this->due_at += ((int) (($now - $this->due_at) / $this->interval_ns) + 1) * $this->interval_ns;
         }
     }
 }
