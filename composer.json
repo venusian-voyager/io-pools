@@ -10,7 +10,7 @@
     ],
     "require": {
         "php": "~8.4.27||^8.5.12",
-        "guzzlehttp/promises": "^2.0",
+        "guzzlehttp/promises": "^2.0|^3.0",
         "venusian-voyager/contracts": "^0.12.0"
     },
     "suggest": {
