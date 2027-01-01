@@ -27,6 +27,12 @@ class KqueueWaiterBackend extends WaiterBackendDriver
     private int $next_id = 1;
 
     /**
+     * Waits this long and shorter end on a timer marked critical. macOS ends any other up to a millisecond late, to
+     * wake for several things at once. Longer ones are left to it, for the battery's sake.
+     */
+    private int $exact_up_to_ns = 100_000_000;
+
+    /**
      * @var array<string, int> "filter:ident" => registration id
      */
     private array $ids = [];
@@ -181,6 +187,7 @@ class KqueueWaiterBackend extends WaiterBackendDriver
         }
 
         $timeout = null;
+        $timer = $this->timer($timeout_ns);
 
         if (! is_null($timeout_ns)) {
             $timeout = new timespec();
@@ -188,8 +195,16 @@ class KqueueWaiterBackend extends WaiterBackendDriver
             $timeout->tv_nsec = $timeout_ns % 1_000_000_000;
         }
 
-        if (kevent($this->kq, [], 0, $events, self::MAX_EVENTS, $timeout) === -1) {
-            $errno = kqueue_errno();
+        $ended = kevent($this->kq, is_null($timer) ? [] : [$timer], is_null($timer) ? 0 : 1, $events, self::MAX_EVENTS, $timeout);
+        $errno = kqueue_errno();
+
+        // Something else ended the wait: a timer still to come would end a later one.
+        if (! is_null($timer)) {
+            EV_SET($timer, 0, EVFILT_TIMER, EV_DELETE, 0, 0, 0);
+            kevent($this->kq, [$timer], 1, $none, 0, null);
+        }
+
+        if ($ended === -1) {
 
             // A signal cut the sleep short: nothing of ours fired.
             if ($errno === EINTR) {
@@ -207,6 +222,20 @@ class KqueueWaiterBackend extends WaiterBackendDriver
         }
 
         return $this->unique($fired);
+    }
+
+    /** What ends a short wait on time; null for one that is long, endless or only a glance, and where kqueue has no such timer. */
+    private function timer(?int $timeout_ns): ?kevent
+    {
+        if (is_null($timeout_ns) || $timeout_ns <= 0 || $timeout_ns > $this->exact_up_to_ns || ! defined('NOTE_CRITICAL')) {
+            return null;
+        }
+
+        // No wake is a timer, so the ident is this one's alone. Its udata is no registration's id.
+        $timer = new kevent();
+        EV_SET($timer, 0, EVFILT_TIMER, EV_ADD | EV_ONESHOT, NOTE_NSECONDS | NOTE_CRITICAL, $timeout_ns, 0);
+
+        return $timer;
     }
 
     /**
