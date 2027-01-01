@@ -46,6 +46,19 @@ final class ThreadSupport
         self::$pretended = null;
     }
 
+    /**
+     * The child: this PHP, with its ini file, on a script. A packaged app's binary runs a script of its own that
+     * it is named, and opens the app for anything else.
+     *
+     * @return list<string>
+     */
+    private static function command(): array
+    {
+        $ini = php_ini_loaded_file();
+
+        return [PHP_BINARY, ...($ini === false ? [] : ['-c', $ini]), dirname(__DIR__, 2).'/bin/thread-probe'];
+    }
+
     private static function run(int $timeout_s): self
     {
         if (! PHP_ZTS) {
@@ -56,15 +69,7 @@ final class ThreadSupport
             return new self(false, 'ext-parallel is not loaded');
         }
 
-        $command = [PHP_BINARY];
-
-        if (($ini = php_ini_loaded_file()) !== false) {
-            $command = [...$command, '-c', $ini];
-        }
-
-        $command = [...$command, '-r', 'exit((new parallel\Runtime)->run(fn () => 6 * 7)->value() === 42 ? 0 : 3);'];
-
-        $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open(self::command(), [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 
         if (! is_resource($process)) {
             return new self(false, 'the probe could not start a child PHP');

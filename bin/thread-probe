@@ -1,0 +1,8 @@
+#!/usr/bin/env php
+<?php
+
+// Runs one parallel\Runtime, and exits with 0 when it answered. ThreadSupport starts it in a child.
+// It is a script and not code given to -r: in a packaged app PHP_BINARY is the app, which runs a script of
+// its own when it is named one and otherwise opens, so that -r would open the app again.
+
+exit((new parallel\Runtime)->run(static fn (): int => 6 * 7)->value() === 42 ? 0 : 3);
